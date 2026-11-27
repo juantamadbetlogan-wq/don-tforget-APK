@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/nav_home" android:icon="@drawable/ic_home" android:title="Assistant" />
+    <item android:id="@+id/nav_items" android:icon="@drawable/ic_list" android:title="My things" />
+    <item android:id="@+id/nav_reminders" android:icon="@drawable/ic_alarm" android:title="Reminders" />
+</menu>
