@@ -5,19 +5,26 @@ import android.app.AlarmManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Paint
+import android.graphics.drawable.GradientDrawable
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.GridLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
@@ -27,6 +34,7 @@ import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.progressindicator.LinearProgressIndicator
@@ -72,11 +80,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var panelHome: View
     private lateinit var panelItems: View
     private lateinit var panelReminders: View
+    private lateinit var panelSettings: View
     private lateinit var greeting: TextView
     private lateinit var summary: TextView
     private lateinit var status: TextView
     private lateinit var progress: LinearProgressIndicator
     private lateinit var fab: FloatingActionButton
+    private lateinit var rowSound: View
+    private lateinit var rowTone: View
+    private lateinit var rowVibrate: View
 
     private lateinit var homeAdapter: RowAdapter<Item>
     private lateinit var itemsAdapter: RowAdapter<Item>
@@ -84,6 +96,23 @@ class MainActivity : AppCompatActivity() {
 
     private val notifPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { askExactAlarmOnce() }
+
+    private val tonePicker =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+            if (res.resultCode == RESULT_OK) {
+                store.setSoundUri(pickedUri(res.data)?.toString())
+                Notifier.applySettings(this)
+                refreshSettings()
+            }
+        }
+
+    @Suppress("DEPRECATION")
+    private fun pickedUri(i: Intent?): Uri? =
+        if (Build.VERSION.SDK_INT >= 33) {
+            i?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+        } else {
+            i?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,26 +123,37 @@ class MainActivity : AppCompatActivity() {
         panelHome = findViewById(R.id.panel_home)
         panelItems = findViewById(R.id.panel_items)
         panelReminders = findViewById(R.id.panel_reminders)
+        panelSettings = findViewById(R.id.panel_settings)
         greeting = findViewById(R.id.greeting)
         summary = findViewById(R.id.summary)
         status = findViewById(R.id.status)
         progress = findViewById(R.id.progress)
         fab = findViewById(R.id.fab)
+        rowSound = findViewById(R.id.row_sound)
+        rowTone = findViewById(R.id.row_tone)
+        rowVibrate = findViewById(R.id.row_vibrate)
+
+        findViewById<TextView>(R.id.credits).text =
+            "Don't Forget  v${versionName()}\nMade with Claude, Project by Stephen"
 
         homeAdapter = RowAdapter(R.layout.row_check) { v, item ->
             val cb = v.findViewById<CheckBox>(R.id.cb)
+            val name = v.findViewById<TextView>(R.id.name)
+            val icon = v.findViewById<TextView>(R.id.icon)
+            name.text = item.name
+            icon.text = item.icon
             cb.setOnCheckedChangeListener(null)
-            cb.text = item.name
             cb.isChecked = item.id in checked
-            strike(cb, cb.isChecked)
+            strike(name, icon, cb.isChecked)
             cb.setOnCheckedChangeListener { _, on ->
                 if (on) checked.add(item.id) else checked.remove(item.id)
-                strike(cb, on)
+                strike(name, icon, on)
                 updateStatus()
             }
             v.setOnClickListener { cb.toggle() }
         }
         itemsAdapter = RowAdapter(R.layout.row_entry) { v, item ->
+            v.findViewById<TextView>(R.id.icon).text = item.icon
             v.findViewById<TextView>(R.id.title).text = item.name
             v.findViewById<TextView>(R.id.subtitle).text = daysSummary(item.days)
             val sw = v.findViewById<SwitchCompat>(R.id.sw)
@@ -127,6 +167,7 @@ class MainActivity : AppCompatActivity() {
             v.setOnClickListener { editItem(item) }
         }
         remindersAdapter = RowAdapter(R.layout.row_entry) { v, r ->
+            v.findViewById<TextView>(R.id.icon).text = "\u23F0"
             v.findViewById<TextView>(R.id.title).text = formatTime(r.hour, r.minute)
             v.findViewById<TextView>(R.id.subtitle).text = "${r.label} \u00B7 ${daysSummary(r.days)}"
             val sw = v.findViewById<SwitchCompat>(R.id.sw)
@@ -143,6 +184,7 @@ class MainActivity : AppCompatActivity() {
         setupList(R.id.home_list, homeAdapter)
         setupList(R.id.items_list, itemsAdapter)
         setupList(R.id.reminders_list, remindersAdapter)
+        setupSettings()
 
         findViewById<Button>(R.id.btn_reset).setOnClickListener {
             checked.clear()
@@ -168,16 +210,23 @@ class MainActivity : AppCompatActivity() {
         refreshHome()
     }
 
+    private fun versionName(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+    } catch (e: Exception) {
+        ""
+    }
+
     private fun setupList(id: Int, adapter: RecyclerView.Adapter<*>) {
         val rv = findViewById<RecyclerView>(id)
         rv.layoutManager = LinearLayoutManager(this)
         rv.adapter = adapter
     }
 
-    private fun strike(cb: CheckBox, on: Boolean) {
-        cb.paintFlags = if (on) cb.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
-        else cb.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
-        cb.alpha = if (on) 0.5f else 1f
+    private fun strike(name: TextView, icon: View, on: Boolean) {
+        name.paintFlags = if (on) name.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+        else name.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+        name.alpha = if (on) 0.5f else 1f
+        icon.alpha = if (on) 0.5f else 1f
     }
 
     private fun show(tab: Int) {
@@ -185,8 +234,11 @@ class MainActivity : AppCompatActivity() {
         panelHome.visibility = if (tab == R.id.nav_home) View.VISIBLE else View.GONE
         panelItems.visibility = if (tab == R.id.nav_items) View.VISIBLE else View.GONE
         panelReminders.visibility = if (tab == R.id.nav_reminders) View.VISIBLE else View.GONE
-        fab.visibility = if (tab == R.id.nav_home) View.GONE else View.VISIBLE
+        panelSettings.visibility = if (tab == R.id.nav_settings) View.VISIBLE else View.GONE
+        fab.visibility =
+            if (tab == R.id.nav_items || tab == R.id.nav_reminders) View.VISIBLE else View.GONE
         if (tab == R.id.nav_home) refreshHome()
+        if (tab == R.id.nav_settings) refreshSettings()
     }
 
     private fun loadAll() {
@@ -226,6 +278,87 @@ class MainActivity : AppCompatActivity() {
         progress.visibility = if (total == 0) View.INVISIBLE else View.VISIBLE
         progress.max = if (total == 0) 1 else total
         progress.setProgressCompat(done, true)
+    }
+
+    // ---------- settings ----------
+
+    private fun bindRow(row: View, icon: String, title: String, subtitle: String) {
+        row.findViewById<TextView>(R.id.icon).text = icon
+        row.findViewById<TextView>(R.id.title).text = title
+        row.findViewById<TextView>(R.id.subtitle).text = subtitle
+    }
+
+    private fun setupSettings() {
+        bindRow(rowSound, "\uD83D\uDD14", "Sound", "Play a tone when a reminder arrives")
+        bindRow(rowTone, "\uD83C\uDFB5", "Notification tone", toneName())
+        bindRow(rowVibrate, "\uD83D\uDCF3", "Vibration", "Vibrate when a reminder arrives")
+
+        val swSound = rowSound.findViewById<SwitchCompat>(R.id.sw)
+        swSound.isChecked = store.soundOn()
+        swSound.setOnCheckedChangeListener { _, on ->
+            store.setSoundOn(on)
+            Notifier.applySettings(this)
+            refreshSettings()
+        }
+        rowSound.setOnClickListener { swSound.toggle() }
+
+        val swVibrate = rowVibrate.findViewById<SwitchCompat>(R.id.sw)
+        swVibrate.isChecked = store.vibrateOn()
+        swVibrate.setOnCheckedChangeListener { _, on ->
+            store.setVibrateOn(on)
+            Notifier.applySettings(this)
+        }
+        rowVibrate.setOnClickListener { swVibrate.toggle() }
+
+        rowTone.findViewById<View>(R.id.sw).visibility = View.GONE
+        rowTone.setOnClickListener { chooseTone() }
+
+        findViewById<Button>(R.id.btn_test).setOnClickListener { sendTest() }
+    }
+
+    private fun refreshSettings() {
+        rowTone.findViewById<TextView>(R.id.subtitle).text = toneName()
+        rowTone.alpha = if (store.soundOn()) 1f else 0.4f
+    }
+
+    private fun toneName(): String {
+        val s = store.soundUri() ?: return "Default"
+        return try {
+            RingtoneManager.getRingtone(this, Uri.parse(s))?.getTitle(this) ?: "Custom"
+        } catch (e: Exception) {
+            "Custom"
+        }
+    }
+
+    private fun chooseTone() {
+        if (!store.soundOn()) {
+            Toast.makeText(this, "Turn Sound on first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val i = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Reminder tone")
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+        val cur = store.soundUri()
+        if (cur != null) {
+            i.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(cur))
+        }
+        tonePicker.launch(i)
+    }
+
+    private fun sendTest() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            Toast.makeText(this, "Please allow notifications first", Toast.LENGTH_SHORT).show()
+            notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        val sample = todayItems().ifEmpty { listOf(Item("test", "Wallet", icon = "\uD83D\uDC5B")) }
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        Notifier.show(this, Reminder(0, "Test reminder", hour, 0), sample)
     }
 
     // ---------- permissions ----------
@@ -302,11 +435,67 @@ class MainActivity : AppCompatActivity() {
         return Pair(group, getMask)
     }
 
+    private fun pickIcon(current: String, onPicked: (String) -> Unit) {
+        val grid = GridLayout(this)
+        grid.columnCount = 5
+        grid.setPadding(dp(12), dp(8), dp(12), dp(8))
+        var dlg: AlertDialog? = null
+        val tonal = MaterialColors.getColor(this, com.google.android.material.R.attr.colorPrimaryContainer, 0)
+        ICONS.forEach { e ->
+            val tv = TextView(this)
+            tv.text = e
+            tv.textSize = 26f
+            tv.gravity = Gravity.CENTER
+            tv.layoutParams = ViewGroup.LayoutParams(dp(52), dp(52))
+            if (e == current) {
+                val bg = GradientDrawable()
+                bg.cornerRadius = dp(14).toFloat()
+                bg.setColor(tonal)
+                tv.background = bg
+            }
+            tv.setOnClickListener {
+                onPicked(e)
+                dlg?.dismiss()
+            }
+            grid.addView(tv)
+        }
+        val scroll = ScrollView(this)
+        scroll.addView(grid)
+        dlg = MaterialAlertDialogBuilder(this)
+            .setTitle("Choose an icon")
+            .setView(scroll)
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun editItem(existing: Item?) {
+        var icon = existing?.icon ?: DEFAULT_ICON
         val box = dialogBox()
         val (nameLayout, name) = textField("Item (e.g. Umbrella)", existing?.name ?: "")
         val (chips, getMask) = dayChips(existing?.days ?: ALL_DAYS)
-        box.addView(nameLayout)
+
+        val iconBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
+        iconBtn.text = icon
+        iconBtn.textSize = 22f
+        iconBtn.setAllCaps(false)
+        iconBtn.setPadding(0, 0, 0, 0)
+        iconBtn.insetTop = 0
+        iconBtn.insetBottom = 0
+        iconBtn.setOnClickListener {
+            pickIcon(icon) { picked ->
+                icon = picked
+                iconBtn.text = picked
+            }
+        }
+        val topRow = LinearLayout(this)
+        topRow.orientation = LinearLayout.HORIZONTAL
+        topRow.gravity = Gravity.CENTER_VERTICAL
+        val iconLp = LinearLayout.LayoutParams(dp(60), dp(56))
+        iconLp.marginEnd = dp(12)
+        topRow.addView(iconBtn, iconLp)
+        topRow.addView(nameLayout, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        box.addView(topRow)
         box.addView(smallLabel("Remind me on"))
         box.addView(chips)
 
@@ -316,11 +505,13 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Save") { _, _ ->
                 val n = name.text.toString().trim()
                 if (n.isNotEmpty()) {
+                    val finalIcon = if (icon == DEFAULT_ICON) guessIcon(n) else icon
                     if (existing != null) {
                         existing.name = n
                         existing.days = getMask()
+                        existing.icon = finalIcon
                     } else {
-                        itemList.add(Item(store.newId(), n, getMask()))
+                        itemList.add(Item(store.newId(), n, getMask(), true, finalIcon))
                     }
                     store.saveItems(itemList)
                     itemsAdapter.submit(itemList)

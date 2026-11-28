@@ -3,4 +3,5 @@
     <item android:id="@+id/nav_home" android:icon="@drawable/ic_home" android:title="Today" />
     <item android:id="@+id/nav_items" android:icon="@drawable/ic_list" android:title="My things" />
     <item android:id="@+id/nav_reminders" android:icon="@drawable/ic_alarm" android:title="Reminders" />
+    <item android:id="@+id/nav_settings" android:icon="@drawable/ic_tune" android:title="Settings" />
 </menu>

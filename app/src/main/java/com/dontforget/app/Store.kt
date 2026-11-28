@@ -15,10 +15,10 @@ class Store(context: Context) {
         val raw = p.getString("items", null)
         if (raw == null) {
             val defaults = mutableListOf(
-                Item(newId(), "Wallet"),
-                Item(newId(), "Phone"),
-                Item(newId(), "Keys"),
-                Item(newId(), "ID")
+                Item(newId(), "Wallet", icon = "👛"),
+                Item(newId(), "Phone", icon = "📱"),
+                Item(newId(), "Keys", icon = "🔑"),
+                Item(newId(), "ID", icon = "🆔")
             )
             saveItems(defaults)
             return defaults
@@ -26,11 +26,13 @@ class Store(context: Context) {
         val a = JSONArray(raw)
         return MutableList(a.length()) {
             val o = a.getJSONObject(it)
+            val name = o.getString("name")
             Item(
                 o.getString("id"),
-                o.getString("name"),
+                name,
                 o.optInt("days", ALL_DAYS),
-                o.optBoolean("enabled", true)
+                o.optBoolean("enabled", true),
+                o.optString("icon", "").ifEmpty { guessIcon(name) }
             )
         }
     }
@@ -40,7 +42,7 @@ class Store(context: Context) {
         list.forEach {
             a.put(
                 JSONObject().put("id", it.id).put("name", it.name)
-                    .put("days", it.days).put("enabled", it.enabled)
+                    .put("days", it.days).put("enabled", it.enabled).put("icon", it.icon)
             )
         }
         p.edit().putString("items", a.toString()).apply()
@@ -87,4 +89,14 @@ class Store(context: Context) {
 
     fun flag(key: String): Boolean = p.getBoolean(key, false)
     fun setFlag(key: String) = p.edit().putBoolean(key, true).apply()
+
+    // ---- notification settings ----
+    fun soundOn(): Boolean = p.getBoolean("sound_on", true)
+    fun setSoundOn(v: Boolean) = p.edit().putBoolean("sound_on", v).apply()
+    fun vibrateOn(): Boolean = p.getBoolean("vibrate_on", true)
+    fun setVibrateOn(v: Boolean) = p.edit().putBoolean("vibrate_on", v).apply()
+    fun soundUri(): String? = p.getString("sound_uri", null)
+    fun setSoundUri(u: String?) = p.edit().putString("sound_uri", u).apply()
+    fun channelId(): String = p.getString("channel_id", "") ?: ""
+    fun setChannelId(id: String) = p.edit().putString("channel_id", id).apply()
 }
