@@ -2,9 +2,9 @@ package com.dontforget.app
 
 import android.Manifest
 import android.app.AlarmManager
-import android.app.TimePickerDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Paint
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -15,20 +15,25 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.CheckBox
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import com.google.android.material.timepicker.MaterialTimePicker
+import com.google.android.material.timepicker.TimeFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -70,6 +75,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var greeting: TextView
     private lateinit var summary: TextView
     private lateinit var status: TextView
+    private lateinit var progress: LinearProgressIndicator
     private lateinit var fab: FloatingActionButton
 
     private lateinit var homeAdapter: RowAdapter<Item>
@@ -91,6 +97,7 @@ class MainActivity : AppCompatActivity() {
         greeting = findViewById(R.id.greeting)
         summary = findViewById(R.id.summary)
         status = findViewById(R.id.status)
+        progress = findViewById(R.id.progress)
         fab = findViewById(R.id.fab)
 
         homeAdapter = RowAdapter(R.layout.row_check) { v, item ->
@@ -98,10 +105,13 @@ class MainActivity : AppCompatActivity() {
             cb.setOnCheckedChangeListener(null)
             cb.text = item.name
             cb.isChecked = item.id in checked
+            strike(cb, cb.isChecked)
             cb.setOnCheckedChangeListener { _, on ->
                 if (on) checked.add(item.id) else checked.remove(item.id)
+                strike(cb, on)
                 updateStatus()
             }
+            v.setOnClickListener { cb.toggle() }
         }
         itemsAdapter = RowAdapter(R.layout.row_entry) { v, item ->
             v.findViewById<TextView>(R.id.title).text = item.name
@@ -154,7 +164,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        Scheduler.scheduleAll(this)   // picks up exact-alarm permission if just granted
+        Scheduler.scheduleAll(this)
         refreshHome()
     }
 
@@ -162,6 +172,12 @@ class MainActivity : AppCompatActivity() {
         val rv = findViewById<RecyclerView>(id)
         rv.layoutManager = LinearLayoutManager(this)
         rv.adapter = adapter
+    }
+
+    private fun strike(cb: CheckBox, on: Boolean) {
+        cb.paintFlags = if (on) cb.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+        else cb.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+        cb.alpha = if (on) 0.5f else 1f
     }
 
     private fun show(tab: Int) {
@@ -186,12 +202,11 @@ class MainActivity : AppCompatActivity() {
     private fun refreshHome() {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         greeting.text = when {
-            hour < 12 -> "Good morning \u2600\uFE0F"
-            hour < 18 -> "Good afternoon \uD83D\uDC4B"
-            else -> "Good evening \uD83C\uDF19"
+            hour < 12 -> "Good morning"
+            hour < 18 -> "Good afternoon"
+            else -> "Good evening"
         }
-        val day = SimpleDateFormat("EEEE", Locale.getDefault()).format(Date())
-        summary.text = "Things to bring today ($day). Tick them off as you grab them."
+        summary.text = SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date())
         val today = todayItems()
         checked.retainAll(today.map { it.id }.toSet())
         homeAdapter.submit(today)
@@ -200,13 +215,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateStatus() {
         val today = todayItems()
+        val total = today.size
         val left = today.count { it.id !in checked }
+        val done = total - left
         status.text = when {
-            today.isEmpty() -> "Nothing on your list for today."
-            left == 0 -> "\u2705 You're all set! Have a great day."
-            left == 1 -> "1 thing left to grab before you go"
-            else -> "$left things left to grab before you go"
+            total == 0 -> "Nothing to bring today"
+            left == 0 -> "All set \u2713"
+            else -> "$done of $total packed"
         }
+        progress.visibility = if (total == 0) View.INVISIBLE else View.VISIBLE
+        progress.max = if (total == 0) 1 else total
+        progress.setProgressCompat(done, true)
     }
 
     // ---------- permissions ----------
@@ -227,7 +246,7 @@ class MainActivity : AppCompatActivity() {
         val am = getSystemService(AlarmManager::class.java)
         if (am.canScheduleExactAlarms() || store.flag("asked_exact")) return
         store.setFlag("asked_exact")
-        AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder(this)
             .setTitle("Allow on-time reminders")
             .setMessage("To remind you at the exact minute, Android needs your permission for alarms & reminders. Without it, reminders may arrive a few minutes late.")
             .setPositiveButton("Open settings") { _, _ ->
@@ -250,7 +269,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun smallLabel(text: String): TextView = TextView(this).apply {
         this.text = text
-        setPadding(0, dp(16), 0, dp(4))
+        textSize = 13f
+        alpha = 0.7f
+        setPadding(0, dp(20), 0, dp(8))
+    }
+
+    private fun textField(hintText: String, initial: String): Pair<TextInputLayout, TextInputEditText> {
+        val til = TextInputLayout(this)
+        til.hint = hintText
+        val et = TextInputEditText(til.context)
+        et.setText(initial)
+        et.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        et.setSingleLine()
+        til.addView(et)
+        return Pair(til, et)
     }
 
     private fun dayChips(mask: Int): Pair<ChipGroup, () -> Int> {
@@ -272,19 +304,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun editItem(existing: Item?) {
         val box = dialogBox()
-        val name = EditText(this).apply {
-            hint = "e.g. Umbrella, Laptop, Water bottle"
-            setText(existing?.name ?: "")
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            setSingleLine()
-        }
+        val (nameLayout, name) = textField("Item (e.g. Umbrella)", existing?.name ?: "")
         val (chips, getMask) = dayChips(existing?.days ?: ALL_DAYS)
-        box.addView(name)
-        box.addView(smallLabel("Remind me about this on"))
+        box.addView(nameLayout)
+        box.addView(smallLabel("Remind me on"))
         box.addView(chips)
 
-        val b = AlertDialog.Builder(this)
-            .setTitle(if (existing == null) "Add a thing to remember" else "Edit")
+        val b = MaterialAlertDialogBuilder(this)
+            .setTitle(if (existing == null) "New item" else "Edit item")
             .setView(box)
             .setPositiveButton("Save") { _, _ ->
                 val n = name.text.toString().trim()
@@ -316,29 +343,32 @@ class MainActivity : AppCompatActivity() {
         var h = existing?.hour ?: 8
         var m = existing?.minute ?: 0
         val box = dialogBox()
-        val label = EditText(this).apply {
-            hint = "e.g. Leaving for work"
-            setText(existing?.label ?: "")
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            setSingleLine()
-        }
-        val timeBtn = Button(this).apply { text = formatTime(h, m) }
+        val (labelLayout, label) = textField("Label (e.g. Leaving for work)", existing?.label ?: "")
+        val timeBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
+        timeBtn.text = formatTime(h, m)
         timeBtn.setOnClickListener {
-            TimePickerDialog(this, { _, hh, mm ->
-                h = hh
-                m = mm
+            val picker = MaterialTimePicker.Builder()
+                .setTimeFormat(TimeFormat.CLOCK_12H)
+                .setHour(h)
+                .setMinute(m)
+                .setTitleText("Remind me at")
+                .build()
+            picker.addOnPositiveButtonClickListener {
+                h = picker.hour
+                m = picker.minute
                 timeBtn.text = formatTime(h, m)
-            }, h, m, false).show()
+            }
+            picker.show(supportFragmentManager, "time")
         }
         val (chips, getMask) = dayChips(existing?.days ?: 31)
-        box.addView(smallLabel("Remind me at"))
+        box.addView(smallLabel("Time"))
         box.addView(timeBtn)
         box.addView(smallLabel("Label"))
-        box.addView(label)
-        box.addView(smallLabel("On these days"))
+        box.addView(labelLayout)
+        box.addView(smallLabel("Days"))
         box.addView(chips)
 
-        val b = AlertDialog.Builder(this)
+        val b = MaterialAlertDialogBuilder(this)
             .setTitle(if (existing == null) "New reminder" else "Edit reminder")
             .setView(box)
             .setPositiveButton("Save") { _, _ ->

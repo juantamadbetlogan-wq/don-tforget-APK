@@ -10,74 +10,92 @@
         android:layout_height="0dp"
         android:layout_weight="1">
 
+        <!-- Today -->
         <LinearLayout
             android:id="@+id/panel_home"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:orientation="vertical"
-            android:padding="20dp">
+            android:paddingHorizontal="24dp"
+            android:paddingTop="32dp">
 
             <TextView
                 android:id="@+id/greeting"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textSize="28sp"
-                android:textStyle="bold" />
+                android:fontFamily="sans-serif-medium"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="34sp" />
 
             <TextView
                 android:id="@+id/summary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:layout_marginBottom="8dp"
-                android:alpha="0.75"
+                android:textColor="?attr/colorOnSurfaceVariant"
                 android:textSize="15sp" />
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/home_list"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1" />
 
             <TextView
                 android:id="@+id/status"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center"
-                android:padding="12dp"
-                android:textSize="17sp"
-                android:textStyle="bold" />
+                android:layout_marginTop="28dp"
+                android:fontFamily="sans-serif-medium"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="15sp" />
+
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/progress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:layout_marginBottom="16dp"
+                app:trackColor="?attr/colorOutline"
+                app:trackCornerRadius="4dp"
+                app:trackThickness="8dp" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/home_list"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:clipToPadding="false"
+                android:paddingBottom="8dp" />
 
             <Button
                 android:id="@+id/btn_reset"
-                style="@style/Widget.MaterialComponents.Button.TextButton"
-                android:layout_width="match_parent"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Start over" />
+                android:layout_gravity="end"
+                android:text="Reset" />
         </LinearLayout>
 
+        <!-- My things -->
         <LinearLayout
             android:id="@+id/panel_items"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:orientation="vertical"
-            android:padding="20dp"
+            android:paddingHorizontal="24dp"
+            android:paddingTop="32dp"
             android:visibility="gone">
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
                 android:text="My things"
-                android:textSize="28sp"
-                android:textStyle="bold" />
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="34sp" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:layout_marginBottom="8dp"
-                android:alpha="0.75"
-                android:text="Everything you don't want to leave home without. Tap one to edit."
+                android:layout_marginBottom="20dp"
+                android:text="What you never want to leave without."
+                android:textColor="?attr/colorOnSurfaceVariant"
                 android:textSize="15sp" />
 
             <androidx.recyclerview.widget.RecyclerView
@@ -86,31 +104,34 @@
                 android:layout_height="0dp"
                 android:layout_weight="1"
                 android:clipToPadding="false"
-                android:paddingBottom="88dp" />
+                android:paddingBottom="96dp" />
         </LinearLayout>
 
+        <!-- Reminders -->
         <LinearLayout
             android:id="@+id/panel_reminders"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:orientation="vertical"
-            android:padding="20dp"
+            android:paddingHorizontal="24dp"
+            android:paddingTop="32dp"
             android:visibility="gone">
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
                 android:text="Reminders"
-                android:textSize="28sp"
-                android:textStyle="bold" />
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="34sp" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:layout_marginBottom="8dp"
-                android:alpha="0.75"
-                android:text="When should I nudge you? I'll list what to bring for that day."
+                android:layout_marginBottom="20dp"
+                android:text="When should I nudge you?"
+                android:textColor="?attr/colorOnSurfaceVariant"
                 android:textSize="15sp" />
 
             <androidx.recyclerview.widget.RecyclerView
@@ -119,7 +140,7 @@
                 android:layout_height="0dp"
                 android:layout_weight="1"
                 android:clipToPadding="false"
-                android:paddingBottom="88dp" />
+                android:paddingBottom="96dp" />
         </LinearLayout>
 
         <com.google.android.material.floatingactionbutton.FloatingActionButton
@@ -127,10 +148,13 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|end"
-            android:layout_margin="16dp"
+            android:layout_margin="20dp"
             android:contentDescription="Add"
             android:src="@drawable/ic_add"
-            android:visibility="gone" />
+            android:visibility="gone"
+            app:backgroundTint="?attr/colorPrimary"
+            app:elevation="2dp"
+            app:tint="?attr/colorOnPrimary" />
     </FrameLayout>
 
     <com.google.android.material.bottomnavigation.BottomNavigationView
